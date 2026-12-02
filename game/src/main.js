@@ -25,7 +25,11 @@ const MAX_FRAME = 0.25;
 const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+// The packaged game may carry a seed baked in by main.ts (window.GARDEN_CONFIG);
+// it applies only when the player did not pass ?seed=, and a dev copy served
+// straight from the repository has none, so it falls back to a random seed.
+const packagedSeed = Number.isInteger(window.GARDEN_CONFIG?.seed) ? window.GARDEN_CONFIG.seed : null;
+const seed = Number.isInteger(seedParam) ? seedParam : (packagedSeed ?? Math.floor(Math.random() * 4294967296));
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');

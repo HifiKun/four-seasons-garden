@@ -12,7 +12,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,12 +20,57 @@ import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// ---- run settings: the seed this build of the garden ships with ----
+// `node main.ts [--seed <n>] [--out-dir <path>]`, or GARDEN_SEED /
+// MAKEFUN_OUTPUT_DIR in the environment. The resolved seed is printed in the
+// startup banner and baked into the packaged game as window.GARDEN_CONFIG, so
+// the shipped game always grows the same weather unless a player overrides it
+// with ?seed=N. A seed is a whole number from 0 to 4294967295.
+const GARDEN_SEED_ENV = 'GARDEN_SEED';
+const DEFAULT_GARDEN_SEED = 20261201;
+
+function parseGardenSeed(raw: string | undefined, source: string): number | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value >= 4294967296) {
+    throw new Error(`main.ts: ${source} must be a whole number from 0 to 4294967295, got ${JSON.stringify(raw)}`);
+  }
+  return value;
+}
+
+function readFlagValue(args: string[], flag: string): string | undefined {
+  const at = args.indexOf(flag);
+  if (at === -1) return undefined;
+  if (at + 1 >= args.length) throw new Error(`main.ts: ${flag} needs a value`);
+  return args[at + 1];
+}
+
+const gardenArgs = process.argv.slice(2);
+const gardenSeed = parseGardenSeed(readFlagValue(gardenArgs, '--seed'), '--seed')
+  ?? parseGardenSeed(process.env[GARDEN_SEED_ENV], GARDEN_SEED_ENV)
+  ?? DEFAULT_GARDEN_SEED;
+const out = readFlagValue(gardenArgs, '--out-dir') ?? process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+console.log(`Four Seasons Garden — seed ${gardenSeed}, output ${out}`);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+// Bake the run settings into the packaged game: the shipped index.html carries
+// window.GARDEN_CONFIG, which game/src/main.js reads when no ?seed= is given.
+// Only the copy in the output gets the extra script tag; the repository's own
+// game/index.html is untouched.
+const packagedIndex = join(out, 'game', 'index.html');
+const gardenConfigScript = `<script>window.GARDEN_CONFIG = ${JSON.stringify({ seed: gardenSeed })};</script>`;
+const packagedHtml = readFileSync(packagedIndex, 'utf8');
+const gameScriptTag = '<script type="module" src="./src/main.js"></script>';
+if (!packagedHtml.includes(gameScriptTag)) {
+  throw new Error('main.ts: packaged game/index.html does not load ./src/main.js, so GARDEN_CONFIG has nowhere to go');
+}
+writeFileSync(packagedIndex, packagedHtml.replace(gameScriptTag, `${gardenConfigScript}\n${gameScriptTag}`));
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
