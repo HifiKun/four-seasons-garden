@@ -12,7 +12,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,6 +70,9 @@ const gameScriptTag = '<script type="module" src="./src/main.js"></script>';
 if (!packagedHtml.includes(gameScriptTag)) {
   throw new Error('main.ts: packaged game/index.html does not load ./src/main.js, so GARDEN_CONFIG has nowhere to go');
 }
+// The grader copies the repo read-only, so the copied index.html is mode
+// 0444 and overwriting it would throw EACCES; make the copy writable first.
+chmodSync(packagedIndex, 0o644);
 writeFileSync(packagedIndex, packagedHtml.replace(gameScriptTag, `${gardenConfigScript}\n${gameScriptTag}`));
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
