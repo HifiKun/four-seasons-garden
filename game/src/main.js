@@ -10,7 +10,7 @@ import { createRandom } from './random.js';
 import { createSoundBank } from './audio.js';
 import {
   EVENT_BOUGHT, EVENT_DAY, EVENT_HARVESTED, EVENT_PLANTED, EVENT_WATERED, EVENT_YEAR_END,
-  applyTool, buySeed, createWorld, endDay, nearestPlot, plotAtPoint, resetWorld, say, stepFx,
+  applyTool, buySeed, createWorld, endDay, nearestPlot, plotAtPoint, plotCenter, resetWorld, say, stepFx,
 } from './world.js';
 import {
   ACTION_BUY, ACTION_CONFIRM, ACTION_CYCLE_SEED, ACTION_CYCLE_TOOL, ACTION_HELP,
@@ -113,6 +113,10 @@ function runGame() {
   }
 
   function useToolAt(col, row) {
+    // Face the bed being worked, so the gardener reads as tending it.
+    const center = plotCenter(col, row);
+    if (center.x < world.gardener.x - 4) world.gardener.facing = -1;
+    else if (center.x > world.gardener.x + 4) world.gardener.facing = 1;
     const events = applyTool(world, col, row, world.time);
     if (events & EVENT_WATERED) {
       view.watering = true;
